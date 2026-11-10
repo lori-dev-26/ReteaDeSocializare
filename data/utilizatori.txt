@@ -1,0 +1,7 @@
+1;Ana;Pop
+2;Dan;Ionescu
+3;Maria;Popescu
+4;Andrei;Mureșan
+5;Elena;Dumitru
+6;Radu;Vasilescu
+
