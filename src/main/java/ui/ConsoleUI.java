@@ -9,7 +9,9 @@ import validation.ValidationException;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
+import java.util.stream.Collectors;
 
 public class ConsoleUI {
     private static final DateTimeFormatter FORMAT_DATA = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
@@ -17,9 +19,16 @@ public class ConsoleUI {
     private final Service service;
     private final Scanner scanner = new Scanner(System.in);
 
-    /**
-     * @param service service aplicatiei
-     */
+    private final Map<String, Runnable> comenzi = Map.of(
+            "1", this::afiseazaUtilizatori,
+            "2", this::adaugaUtilizator,
+            "3", this::stergeUtilizator,
+            "4", this::afiseazaPrietenii,
+            "5", this::adaugaPrieten,
+            "6", this::stergePrieten,
+            "7", this::afiseazaNumarComunitati,
+            "8", this::afiseazaCeaMaiSociabilaComunitate);
+
     public ConsoleUI(Service service) {
         this.service = service;
     }
@@ -33,37 +42,12 @@ public class ConsoleUI {
             }
 
             try {
-                switch (optiune.trim()) {
-                    case "1":
-                        afiseazaUtilizatori();
-                        break;
-                    case "2":
-                        adaugaUtilizator();
-                        break;
-                    case "3":
-                        stergeUtilizator();
-                        break;
-                    case "4":
-                        afiseazaPrietenii();
-                        break;
-                    case "5":
-                        adaugaPrieten();
-                        break;
-                    case "6":
-                        stergePrieten();
-                        break;
-                    case "7":
-                        afiseazaNumarComunitati();
-                        break;
-                    case "8":
-                        afiseazaCeaMaiSociabilaComunitate();
-                        break;
-                    case "0":
-                        System.out.println("La revedere!");
-                        return;
-                    default:
-                        System.out.println("Optiune invalida.");
+                String cheie = optiune.trim();
+                if (cheie.equals("0")) {
+                    System.out.println("La revedere!");
+                    return;
                 }
+                comenzi.getOrDefault(cheie, () -> System.out.println("Optiune invalida.")).run();
             } catch (ValidationException | ServiceException e) {
                 System.out.println("Eroare: " + e.getMessage());
             } catch (RepositoryException e) {
@@ -81,29 +65,26 @@ public class ConsoleUI {
 
     private void afiseazaMeniu() {
         System.out.println();
-        System.out.println("===== Retea de socializare =====");
-        System.out.println("1. Afiseaza utilizatorii");
-        System.out.println("2. Adauga utilizator");
-        System.out.println("3. Sterge utilizator");
-        System.out.println("4. Afiseaza prieteniile");
-        System.out.println("5. Adauga prietenie");
-        System.out.println("6. Sterge prietenie");
-        System.out.println("7. Afiseaza numarul de comunitati");
-        System.out.println("8. Afiseaza cea mai sociabila comunitate");
-        System.out.println("0. Iesire");
+        List.of("===== Retea de socializare =====",
+                "1. Afiseaza utilizatorii",
+                "2. Adauga utilizator",
+                "3. Sterge utilizator",
+                "4. Afiseaza prieteniile",
+                "5. Adauga prietenie",
+                "6. Sterge prietenie",
+                "7. Afiseaza numarul de comunitati",
+                "8. Afiseaza cea mai sociabila comunitate",
+                "0. Iesire").forEach(System.out::println);
     }
 
     private void afiseazaUtilizatori() {
         System.out.println("Utilizatori:");
-        boolean amAfisat = false;
+        List<Utilizator> lista = service.getUtilizatori();
 
-        for (Utilizator u : service.getUtilizatori()) {
-            System.out.println("  " + descriere(u));
-            amAfisat = true;
-        }
-
-        if (!amAfisat) {
+        if (lista.isEmpty()) {
             System.out.println("  (niciun utilizator)");
+        } else {
+            lista.stream().map(u -> "  " + descriere(u)).forEach(System.out::println);
         }
     }
 
@@ -124,16 +105,15 @@ public class ConsoleUI {
 
     private void afiseazaPrietenii() {
         System.out.println("Prietenii:");
-        boolean amAfisat = false;
+        List<Prietenie> lista = service.getPrietenii();
 
-        for (Prietenie p : service.getPrietenii()) {
-            System.out.println("  " + nume(p.getIdUtilizator1()) + " si " + nume(p.getIdUtilizator2())
-                    + "  (din " + p.getData().format(FORMAT_DATA) + ")");
-            amAfisat = true;
-        }
-
-        if (!amAfisat) {
+        if (lista.isEmpty()) {
             System.out.println("  (nicio prietenie)");
+        } else {
+            lista.stream()
+                    .map(p -> "  " + nume(p.getIdUtilizator1()) + " si " + nume(p.getIdUtilizator2())
+                            + "  (din " + p.getData().format(FORMAT_DATA) + ")")
+                    .forEach(System.out::println);
         }
     }
 
@@ -158,33 +138,21 @@ public class ConsoleUI {
     }
 
     private void afiseazaCeaMaiSociabilaComunitate() {
-        List<Long> comunitate = service.celMaiSociabilaComunitate();
+        service.celMaiSociabilaComunitate().ifPresentOrElse(
+                this::afiseazaComunitatea,
+                () -> System.out.println("Nu exista utilizatori in retea."));
+    }
 
-        if (comunitate.isEmpty()) {
-            System.out.println("Nu exista utilizatori in retea.");
-            return;
-        }
-
+    private void afiseazaComunitatea(List<Long> comunitate) {
         List<Long> drum = service.celMaiLungDrum(comunitate);
 
         System.out.println("Cea mai sociabila comunitate (" + comunitate.size()
                 + " membri, cel mai lung drum: " + (drum.size() - 1) + " prietenii):");
 
         System.out.println("  Membri:");
-        for (Long id : comunitate) {
-            System.out.println("    " + nume(id));
-        }
+        comunitate.stream().map(id -> "    " + nume(id)).forEach(System.out::println);
 
-        StringBuilder text = new StringBuilder();
-
-        for (Long id : drum) {
-            if (text.length() > 0) {
-                text.append(" | ");
-            }
-            text.append(nume(id));
-        }
-
-        System.out.println("  Drum: " + text);
+        System.out.println("  Drum: " + drum.stream().map(this::nume).collect(Collectors.joining(" | ")));
     }
 
     private String descriere(Utilizator u) {
@@ -192,8 +160,9 @@ public class ConsoleUI {
     }
 
     private String nume(Long id) {
-        Utilizator u = service.cautaUtilizator(id);
-        return u == null ? "#" + id : u.getPrenume() + " " + u.getNume();
+        return service.cautaUtilizator(id)
+                .map(u -> u.getPrenume() + " " + u.getNume())
+                .orElse("#" + id);
     }
 
     private Long citesteId(String mesaj) {

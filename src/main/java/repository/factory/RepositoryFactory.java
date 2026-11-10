@@ -3,60 +3,59 @@ package repository.factory;
 import domain.Prietenie;
 import domain.Tuple;
 import domain.Utilizator;
+import repository.FileRepository;
+import repository.FormateFisier;
 import repository.InMemoryRepository;
-import repository.PrietenieFileRepository;
 import repository.Repository;
 import repository.RepositoryException;
-import repository.UtilizatorFileRepository;
 import repository.db.PrietenieDbRepository;
 import repository.db.UtilizatorDbRepository;
 import validation.Validator;
 
+import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.function.Function;
 
 public class RepositoryFactory {
     private final Properties config;
 
-    /**
-     * @param config propietatiile configuratiei
-     */
+    private final Map<RepositoryType, Function<Validator<Utilizator>, Repository<Long, Utilizator>>>
+            creatoriUtilizatori;
+    private final Map<RepositoryType, Function<Validator<Prietenie>, Repository<Tuple<Long, Long>, Prietenie>>>
+            creatoriPrietenii;
+
     public RepositoryFactory(Properties config) {
         this.config = config;
+
+        this.creatoriUtilizatori = Map.of(
+                RepositoryType.MEMORY, InMemoryRepository::new,
+                RepositoryType.FILE, validator -> new FileRepository<>(validator, readProperty("file.utilizatori"),
+                        FormateFisier::utilizatorDinLinie, FormateFisier::utilizatorCaLinie),
+                RepositoryType.DATABASE, validator -> new UtilizatorDbRepository(validator,
+                        readProperty("db.url"), readProperty("db.user"), readProperty("db.password")));
+        this.creatoriPrietenii = Map.of(
+                RepositoryType.MEMORY, InMemoryRepository::new,
+                RepositoryType.FILE, validator -> new FileRepository<>(validator, readProperty("file.prietenii"),
+                        FormateFisier::prietenieDinLinie, FormateFisier::prietenieCaLinie),
+                RepositoryType.DATABASE, validator -> new PrietenieDbRepository(validator,
+                        readProperty("db.url"), readProperty("db.user"), readProperty("db.password")));
     }
 
-    /**
-     * @param validator
-     * @return
-     * @throws RepositoryException
-     */
     public Repository<Long, Utilizator> createUtilizatorRepository(Validator<Utilizator> validator) {
-        RepositoryType type = readType();
-        switch (type) {
-            case MEMORY:
-                return new InMemoryRepository<Long, Utilizator>(validator);
-            case FILE:
-                return new UtilizatorFileRepository(validator, readProperty("file.utilizatori"));
-            case DATABASE:
-                return new UtilizatorDbRepository(validator,
-                        readProperty("db.url"), readProperty("db.user"), readProperty("db.password"));
-            default:
-                throw new RepositoryException("Tip de persistență necunoscut: " + type);
-        }
+        return creeaza(creatoriUtilizatori, validator);
     }
 
     public Repository<Tuple<Long, Long>, Prietenie> createPrietenieRepository(Validator<Prietenie> validator) {
+        return creeaza(creatoriPrietenii, validator);
+    }
+
+    private <ID, E extends domain.Entity<ID>> Repository<ID, E> creeaza(
+            Map<RepositoryType, Function<Validator<E>, Repository<ID, E>>> creatori, Validator<E> validator) {
         RepositoryType type = readType();
-        switch (type) {
-            case MEMORY:
-                return new InMemoryRepository<Tuple<Long, Long>, Prietenie>(validator);
-            case FILE:
-                return new PrietenieFileRepository(validator, readProperty("file.prietenii"));
-            case DATABASE:
-                return new PrietenieDbRepository(validator,
-                        readProperty("db.url"), readProperty("db.user"), readProperty("db.password"));
-            default:
-                throw new RepositoryException("Tip de persistență necunoscut: " + type);
-        }
+        return Optional.ofNullable(creatori.get(type))
+                .orElseThrow(() -> new RepositoryException("Tip de persistență necunoscut: " + type))
+                .apply(validator);
     }
 
     private RepositoryType readType() {

@@ -1,32 +1,47 @@
-1. Factory
+LABORATOR 4 - Refactorizare in stil Java 8
 
-RepositoryFactory este singura clasa care face new pe repository-uri concrete. Citeste tipul de
-persistenta din config.properties si intoarce repository-urile ca Repository, deci Service, UI si Main
-nu depind de clasele concrete.
+Aplicatia face la fel ca la laboratorul 3.
+Am rulat 9 scenarii pe codul din lab 3 si pe cel nou (FILE, MEMORY, DATABASE, tip invalid,
+fisiere corupte, fisier lipsa, proprietate lipsa, retea mai mare): rezultatele sunt identice.
+Singura diferenta: la pornire se afiseaza FileRepository in loc de UtilizatorFileRepository.
 
-2. Fisier lipsa si linii corupte
+1. Interfete functionale folosite
+- Validator: @FunctionalInterface + andThen. In Main, regula "cel mult 50 de caractere" e o lambda
+  compusa cu UtilizatorValidator (neschimbat).
+- Predicate: Repository.findAll(Predicate), CriteriiUtilizator, Service.cautaUtilizatori.
+  Criteriile despre prieteni primesc functia "numar de prieteni" (service::numarPrieteni),
+  pentru ca Utilizator nu isi retine prietenii.
+- Function: FileRepository (linie <-> entitate), RepositoryFactory (tip -> repository).
+- Runnable: meniul din ConsoleUI (Map<String, Runnable>), in loc de switch.
+- Comparator: Comparator.comparingInt la cea mai sociabila comunitate.
 
-!!Daca fisierul lipseste, repository-ul porneste gol si fisierul se creeaza la prima salvare.
-Daca o linie e gresita, incarcarea se opreste cu un RepositoryException (fisier, linie, motiv) si Main
-afiseaza mesajul. Asa nu lucram cu date incomplete si nu stergem linii la salvare.
+2. Referinte la metode
+- statica: FormateFisier::utilizatorDinLinie
+- obiect anume: System.out::println, prietenii::delete, service::numarPrieteni
+- obiect oarecare: Prietenie::getId, Entity::getId
+- constructor: InMemoryRepository::new, TreeMap::new
 
-3. Validarea
+3. Bucle inlocuite (inainte -> dupa)
+Service.stergeUtilizator   | 2 x for                    | findAll(filtru) -> map -> forEach
+Service.urmatorulId        | for cu max                 | mapToLong -> max -> orElse
+Service.listaAdiacenta     | 2 x for                    | filter, flatMap, collect(groupingBy, toMap)
+Service.comunitati         | for + lista exterioara     | map(dfs) -> filter -> toList
+Service.dfs                | for-each pe vecini         | filter(nevizitat) -> forEach
+Service.celMaiSociabila    | for + comparatie manuala   | map -> max(comparingInt) -> Optional
+FileRepository.loadData    | while(readLine)            | Files.lines + IntStream.range + forEach
+FileRepository.writeData   | for + BufferedWriter       | stream -> map(formatter) -> Files.write
+ConsoleUI (afisari)        | for-each                   | stream -> map -> forEach(println)
+ConsoleUI.run              | switch                     | Map<String, Runnable>
+RepositoryFactory          | 2 x switch                 | Map<RepositoryType, Function>
 
-Se face in repository, la save si update, cu un Validator primit prin constructor.
+4. Alegeri
+- Optional in Repository: am pastrat null (ca in lab 3), pentru ca schimbarea ar fi atins toate
+  implementarile si semnificatia lui save/update. Optional se foloseste in service si UI
+  (cautaUtilizator, celMaiSociabilaComunitate, orElseThrow, orElse, ifPresentOrElse).
+- Template Method vs Function: am ales Function. Un singur FileRepository in loc de doua subclase
+  si AbstractFileRepository; formatul liniilor sta in FormateFisier, folosit prin referinte la metode.
 
-4. Simple Factory vs Abstract Factory
-
-Am folosit Simple Factory (un switch pe tip): simplu, dar la un tip nou trebuie modificat, deci nu respecta OCP.
-Abstract Factory (o clasa pentru fiecare tip) respecta OCP, dar are mai multe clase.
-
-5. Principii si sabloane
-
-DIP: Service, UI si Main depind de interfata Repository.
-OCP: o regula noua de validare este o clasa noua de tip Validator.
-SRP: fiecare clasa are un singur rol.
-LSP: orice repository poate fi folosit oriunde se cere un Repository.
-
-Factory: RepositoryFactory.
-Template Method: AbstractFileRepository, subclasele implementeaza extractEntity si createEntityAsString.
-Strategy: Validator, dat repository-ului prin constructor.
-Decorator: BufferedReader peste FileReader (si BufferedWriter peste FileWriter).
+5. Bucle pastrate
+- Service.extinde: backtracking pentru cel mai lung drum (starea comuna se modifica si se
+  restaureaza la fiecare pas; cu stream-uri ar fi mai greu de citit).
+- ConsoleUI.run: while(true) este bucla meniului, nu parcurge o colectie.

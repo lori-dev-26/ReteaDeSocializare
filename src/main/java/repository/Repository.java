@@ -1,22 +1,22 @@
 package repository;
 
 import domain.Entity;
-import validation.ValidationException;
+import util.Colectii;
 
-/**
- * @param <ID>
- * @param <E>
- */
+import java.util.List;
+import java.util.function.Predicate;
+
 public interface Repository<ID, E extends Entity<ID>> {
-
-    /**
-     * @param id
-     * @return
-     * @throws IllegalArgumentException
-     */
     E findOne(ID id);
 
     Iterable<E> findAll();
+
+    default List<E> findAll(Predicate<E> filter) {
+        if (filter == null) {
+            throw new IllegalArgumentException("filter must be not null");
+        }
+        return Colectii.stream(findAll()).filter(filter).toList();
+    }
 
     E save(E entity);
 

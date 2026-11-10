@@ -10,12 +10,6 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
     private final String user;
     private final String password;
 
-    /**
-     * @param validator
-     * @param url
-     * @param user
-     * @param password
-     */
     public UtilizatorDbRepository(Validator<Utilizator> validator, String url, String user, String password) {
         this.validator = validator;
         this.url = url;

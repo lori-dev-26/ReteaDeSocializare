@@ -1,39 +1,36 @@
 package service;
 
+import domain.Entity;
 import domain.Prietenie;
 import domain.Tuple;
 import domain.Utilizator;
 import repository.Repository;
+import util.Colectii;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class Service {
     private final Repository<Long, Utilizator> utilizatori;
     private final Repository<Tuple<Long, Long>, Prietenie> prietenii;
 
-    /**
-     * @param utilizatori repo utilizatori
-     * @param prietenii   repo prietenii
-     */
     public Service(Repository<Long, Utilizator> utilizatori, Repository<Tuple<Long, Long>, Prietenie> prietenii) {
         this.utilizatori = utilizatori;
         this.prietenii = prietenii;
     }
 
-    /**
-     * @param prenume prenume
-     * @param nume    nume de f.
-     * @return useru adaugat
-     * @throws validation.ValidationException
-     * @throws ServiceException
-     * @throws repository.RepositoryException
-     */
-    // utilizatorii aici
     public Utilizator adaugaUtilizator(String prenume, String nume) {
         Utilizator utilizator = new Utilizator(urmatorulId(), taie(prenume), taie(nume));
         if (utilizatori.save(utilizator) != null) {
@@ -43,32 +40,26 @@ public class Service {
     }
 
     public Utilizator stergeUtilizator(Long id) {
-        Utilizator utilizator = utilizatori.findOne(id);
-        if (utilizator == null) {
-            throw new ServiceException("Nu există utilizator cu id-ul " + id + ".");
-        }
-        // collect the ids first: we must not delete from a collection while iterating over it
-        List<Tuple<Long, Long>> deSters = new ArrayList<Tuple<Long, Long>>();
-        for (Prietenie p : prietenii.findAll()) {
-            if (p.contine(id)) {
-                deSters.add(p.getId());
-            }
-        }
-        for (Tuple<Long, Long> idPrietenie : deSters) {
-            prietenii.delete(idPrietenie);
-        }
+        cautaUtilizator(id).orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
+
+        prietenii.findAll(p -> p.contine(id)).stream()
+                .map(Prietenie::getId)
+                .forEach(prietenii::delete);
         return utilizatori.delete(id);
     }
 
-    public Utilizator cautaUtilizator(Long id) {
-        return utilizatori.findOne(id);
+    public Optional<Utilizator> cautaUtilizator(Long id) {
+        return Optional.ofNullable(utilizatori.findOne(id));
     }
 
-    public Iterable<Utilizator> getUtilizatori() {
-        return utilizatori.findAll();
+    public List<Utilizator> cautaUtilizatori(Predicate<Utilizator> criteriu) {
+        return utilizatori.findAll(criteriu);
     }
 
-    // prietenie aici
+    public List<Utilizator> getUtilizatori() {
+        return Colectii.stream(utilizatori.findAll()).toList();
+    }
+
     public Prietenie adaugaPrieten(Long id1, Long id2) {
         verificaExista(id1);
         verificaExista(id2);
@@ -79,88 +70,76 @@ public class Service {
         return prietenie;
     }
 
-
     public Prietenie stergePrieten(Long id1, Long id2) {
-        Prietenie sters = prietenii.delete(new Prietenie(id1, id2).getId());
-        if (sters == null) {
-            throw new ServiceException("Utilizatorii " + id1 + " și " + id2 + " nu sunt prieteni.");
-        }
-        return sters;
+        return Optional.ofNullable(prietenii.delete(new Prietenie(id1, id2).getId()))
+                .orElseThrow(() -> new ServiceException("Utilizatorii " + id1 + " și " + id2 + " nu sunt prieteni."));
     }
 
-    public Iterable<Prietenie> getPrietenii() {
-        return prietenii.findAll();
+    public List<Prietenie> getPrietenii() {
+        return Colectii.stream(prietenii.findAll()).toList();
     }
 
-    // comunitati aici
+    public long numarPrieteni(Utilizator utilizator) {
+        return prietenii.findAll(p -> p.contine(utilizator.getId())).size();
+    }
 
     public int numarComunitati() {
         return comunitati(listaAdiacenta()).size();
     }
 
-    public List<Long> celMaiSociabilaComunitate() {
+    public Optional<List<Long>> celMaiSociabilaComunitate() {
         Map<Long, List<Long>> adiacenta = listaAdiacenta();
-        List<Long> cea = new ArrayList<Long>();
-        int lungimeMaxima = -1;
-        for (List<Long> comunitate : comunitati(adiacenta)) {
-            int lungime = celMaiLungDrum(comunitate, adiacenta).size();
-            if (lungime > lungimeMaxima) {
-                lungimeMaxima = lungime;
-                cea = comunitate;
-            }
-        }
-        return cea;
+        return comunitati(adiacenta).stream()
+                .map(comunitate -> new Evaluata(comunitate, celMaiLungDrum(comunitate, adiacenta).size()))
+                .max(Comparator.comparingInt(Evaluata::lungimeDrum))
+                .map(Evaluata::membri);
     }
 
     public List<Long> celMaiLungDrum(List<Long> comunitate) {
         return celMaiLungDrum(comunitate, listaAdiacenta());
     }
 
-    private Map<Long, List<Long>> listaAdiacenta() {
-        Map<Long, List<Long>> adiacenta = new TreeMap<Long, List<Long>>();
-        for (Utilizator u : utilizatori.findAll()) {
-            adiacenta.put(u.getId(), new ArrayList<Long>());
-        }
-        for (Prietenie p : prietenii.findAll()) {
-            List<Long> vecini1 = adiacenta.get(p.getIdUtilizator1());
-            List<Long> vecini2 = adiacenta.get(p.getIdUtilizator2());
-            if (vecini1 != null && vecini2 != null) {
-                vecini1.add(p.getIdUtilizator2());
-                vecini2.add(p.getIdUtilizator1());
-            }
-        }
-        return adiacenta;
-    }
-// dfs
-    private List<List<Long>> comunitati(Map<Long, List<Long>> adiacenta) {
-        Set<Long> vizitat = new HashSet<Long>();
-        List<List<Long>> rezultat = new ArrayList<List<Long>>();
-        for (Long start : adiacenta.keySet()) {
-            if (!vizitat.contains(start)) {
-                List<Long> comunitate = new ArrayList<Long>();
-                dfs(start, adiacenta, vizitat, comunitate);
-                rezultat.add(comunitate);
-            }
-        }
-        return rezultat;
+    private record Evaluata(List<Long> membri, int lungimeDrum) {
     }
 
-    private void dfs(Long nod, Map<Long, List<Long>> adiacenta, Set<Long> vizitat, List<Long> comunitate) {
+    private Map<Long, List<Long>> listaAdiacenta() {
+        Set<Long> ids = Colectii.stream(utilizatori.findAll())
+                .map(Entity::getId)
+                .collect(Collectors.toSet());
+        Map<Long, List<Long>> vecini = Colectii.stream(prietenii.findAll())
+                .filter(p -> ids.contains(p.getIdUtilizator1()) && ids.contains(p.getIdUtilizator2()))
+                .flatMap(p -> Stream.of(Tuple.of(p.getIdUtilizator1(), p.getIdUtilizator2()),
+                        Tuple.of(p.getIdUtilizator2(), p.getIdUtilizator1())))
+                .collect(Collectors.groupingBy(Tuple::getFirst,
+                        Collectors.mapping(Tuple::getSecond, Collectors.toList())));
+        return ids.stream().collect(Collectors.toMap(Function.identity(),
+                id -> vecini.getOrDefault(id, List.of()), (a, b) -> a, TreeMap::new));
+    }
+
+    private List<List<Long>> comunitati(Map<Long, List<Long>> adiacenta) {
+        return adiacenta.keySet().stream()
+                .map(start -> dfs(start, adiacenta))
+                .filter(componenta -> Collections.min(componenta).equals(componenta.get(0)))
+                .toList();
+    }
+
+    private List<Long> dfs(Long start, Map<Long, List<Long>> adiacenta) {
+        Set<Long> vizitat = new LinkedHashSet<>();
+        viziteaza(start, adiacenta, vizitat);
+        return new ArrayList<>(vizitat);
+    }
+
+    private void viziteaza(Long nod, Map<Long, List<Long>> adiacenta, Set<Long> vizitat) {
         vizitat.add(nod);
-        comunitate.add(nod);
-        for (Long vecin : adiacenta.get(nod)) {
-            if (!vizitat.contains(vecin)) {
-                dfs(vecin, adiacenta, vizitat, comunitate);
-            }
-        }
+        adiacenta.get(nod).stream()
+                .filter(vecin -> !vizitat.contains(vecin))
+                .forEach(vecin -> viziteaza(vecin, adiacenta, vizitat));
     }
 
     private List<Long> celMaiLungDrum(List<Long> comunitate, Map<Long, List<Long>> adiacenta) {
-        List<Long> cel = new ArrayList<Long>();
-        for (Long start : comunitate) {
-            cel = extinde(start, adiacenta, new HashSet<Long>(), new ArrayList<Long>(), cel);
-        }
-        return cel;
+        return comunitate.stream().reduce(List.<Long>of(),
+                (cel, start) -> extinde(start, adiacenta, new HashSet<>(), new ArrayList<>(), cel),
+                (a, b) -> a.size() >= b.size() ? a : b);
     }
 
     private List<Long> extinde(Long nod, Map<Long, List<Long>> adiacenta, Set<Long> peDrum,
@@ -168,34 +147,32 @@ public class Service {
         peDrum.add(nod);
         curent.add(nod);
         if (curent.size() > cel.size()) {
-            cel = new ArrayList<Long>(curent);
+            cel = new ArrayList<>(curent);
         }
         for (Long vecin : adiacenta.get(nod)) {
             if (!peDrum.contains(vecin)) {
                 cel = extinde(vecin, adiacenta, peDrum, curent, cel);
             }
         }
-        // backtracking
         peDrum.remove(nod);
         curent.remove(curent.size() - 1);
         return cel;
     }
 
     private void verificaExista(Long id) {
-        if (id == null || utilizatori.findOne(id) == null) {
-            throw new ServiceException("Nu există utilizator cu id-ul " + id + ".");
-        }
+        Optional.ofNullable(id)
+                .flatMap(this::cautaUtilizator)
+                .orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
     }
 
     private long urmatorulId() {
-        long max = 0;
-        for (Utilizator u : utilizatori.findAll()) {
-            max = Math.max(max, u.getId());
-        }
-        return max + 1;
+        return Colectii.stream(utilizatori.findAll())
+                .mapToLong(Entity::getId)
+                .max()
+                .orElse(0) + 1;
     }
 
     private String taie(String s) {
-        return s == null ? null : s.trim();
+        return Optional.ofNullable(s).map(String::trim).orElse(null);
     }
 }

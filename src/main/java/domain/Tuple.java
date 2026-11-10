@@ -11,6 +11,10 @@ public class Tuple<E1, E2> {
         this.second = second;
     }
 
+    public static <E1, E2> Tuple<E1, E2> of(E1 first, E2 second) {
+        return new Tuple<>(first, second);
+    }
+
     public E1 getFirst() {
         return first;
     }

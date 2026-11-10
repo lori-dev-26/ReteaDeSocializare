@@ -8,26 +8,32 @@ import service.Service;
 import ui.ConsoleUI;
 import validation.PrietenieValidator;
 import validation.UtilizatorValidator;
+import validation.ValidationException;
+import validation.Validator;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
-public class Main {
+public class  Main {
+    private static final int LUNGIME_MAXIMA = 50;
 
     private Main() {
     }
 
-    /**
-     * @param args ce primim in lina de comanda
-     */
     public static void main(String[] args) {
         try {
             Properties config = loadConfiguration("config.properties");
             RepositoryFactory factory = new RepositoryFactory(config);
 
+            Validator<Utilizator> lungimeNume = u -> {
+                if (u.getPrenume().length() > LUNGIME_MAXIMA || u.getNume().length() > LUNGIME_MAXIMA) {
+                    throw new ValidationException("Prenumele și numele pot avea cel mult "
+                            + LUNGIME_MAXIMA + " caractere.");
+                }
+            };
             Repository<Long, Utilizator> utilizatori =
-                    factory.createUtilizatorRepository(new UtilizatorValidator());
+                    factory.createUtilizatorRepository(new UtilizatorValidator().andThen(lungimeNume));
             Repository<Tuple<Long, Long>, Prietenie> prietenii =
                     factory.createPrietenieRepository(new PrietenieValidator());
 
@@ -35,7 +41,6 @@ public class Main {
             System.out.println("Persistenta prietenii:   " + prietenii.getClass().getSimpleName());
 
             new ConsoleUI(new Service(utilizatori, prietenii)).run();
-
         } catch (RepositoryException e) {
             System.out.println("Aplicatia nu a putut porni: " + e.getMessage());
             if (e.getCause() != null) {
@@ -44,11 +49,6 @@ public class Main {
         }
     }
 
-    /**
-     * @param resource
-     * @return propietatiile incarcate
-     * @throws RepositoryException
-     */
     static Properties loadConfiguration(String resource) {
         Properties properties = new Properties();
 

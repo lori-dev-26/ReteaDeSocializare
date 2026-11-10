@@ -3,7 +3,6 @@ package validation;
 import domain.Utilizator;
 
 public class UtilizatorValidator implements Validator<Utilizator> {
-
     public UtilizatorValidator() {
     }
 

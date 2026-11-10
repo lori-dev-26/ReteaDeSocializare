@@ -3,7 +3,6 @@ package validation;
 import domain.Prietenie;
 
 public class PrietenieValidator implements Validator<Prietenie> {
-
     public PrietenieValidator() {
     }
 

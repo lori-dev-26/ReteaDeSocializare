@@ -2,30 +2,17 @@ package domain;
 
 import java.util.Objects;
 
-/**
- * @param <ID> tipul de identificator
- */
-
 public class Entity<ID> {
     private ID id;
 
-    /**
-     * @param id identificatorul entitatii
-     */
     public Entity(ID id) {
         this.id = id;
     }
 
-    /**
-     * @return id u entitatii
-     */
     public ID getId() {
         return id;
     }
 
-    /**
-     * @param id seteaza noul id al entitatii
-     */
     public void setId(ID id) {
         this.id = id;
     }

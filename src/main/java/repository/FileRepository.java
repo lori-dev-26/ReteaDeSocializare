@@ -1,61 +1,56 @@
 package repository;
 
 import domain.Entity;
+import util.Colectii;
 import validation.ValidationException;
 import validation.Validator;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.format.DateTimeParseException;
-import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
-public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends InMemoryRepository<ID, E> {
-
-    private static final String SEPARATOR = ";";
-
+public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepository<ID, E> {
     private final String fileName;
+    private final Function<String, E> parser;
+    private final Function<E, String> formatter;
 
-    protected AbstractFileRepository(Validator<E> validator, String fileName) {
+    public FileRepository(Validator<E> validator, String fileName,
+                          Function<String, E> parser, Function<E, String> formatter) {
         super(validator);
         this.fileName = fileName;
+        this.parser = parser;
+        this.formatter = formatter;
         loadData();
     }
 
-    protected abstract E extractEntity(List<String> attributes);
-
-    protected abstract String createEntityAsString(E entity);
-
     private void loadData() {
-        File file = new File(fileName);
-        if (!file.exists()) {
+        Path path = Path.of(fileName);
+        if (!Files.exists(path)) {
             return;
         }
-        try (BufferedReader reader = new BufferedReader(new FileReader(file, StandardCharsets.UTF_8))) {
-            String line;
-            int lineNumber = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNumber++;
-                if (!line.trim().isEmpty()) {
-                    loadLine(line, lineNumber);
-                }
-            }
-        } catch (IOException e) {
+        List<String> linii;
+
+        try (Stream<String> stream = Files.lines(path, StandardCharsets.UTF_8)) {
+            linii = stream.toList();
+        } catch (IOException | UncheckedIOException e) {
             throw new RepositoryException("Fișierul " + fileName + " nu poate fi citit.", e);
         }
+
+        IntStream.range(0, linii.size())
+                .filter(i -> !linii.get(i).trim().isEmpty())
+                .forEach(i -> loadLine(linii.get(i), i + 1));
     }
 
     private void loadLine(String line, int lineNumber) {
         try {
-            List<String> attributes = Arrays.asList(line.split(SEPARATOR, -1));
-            E entity = extractEntity(attributes);
-
+            E entity = parser.apply(line);
             if (super.save(entity) != null) {
                 throw new RepositoryException(location(lineNumber) + ": id duplicat.");
             }
@@ -69,20 +64,20 @@ public abstract class AbstractFileRepository<ID, E extends Entity<ID>> extends I
     }
 
     private void writeData() {
-        File file = new File(fileName);
+        Path path = Path.of(fileName);
         try {
-            if (file.getParentFile() != null) {
-                Files.createDirectories(file.getParentFile().toPath());
+            if (path.getParent() != null) {
+                Files.createDirectories(path.getParent());
             }
-            try (BufferedWriter writer = new BufferedWriter(new FileWriter(file, StandardCharsets.UTF_8))) {
-                for (E entity : findAll()) {
-                    writer.write(createEntityAsString(entity));
-                    writer.newLine();
-                }
-            }
+            List<String> linii = liniiDeScris();
+            Files.write(path, linii, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new RepositoryException("Fișierul " + fileName + " nu poate fi scris.", e);
         }
+    }
+
+    private List<String> liniiDeScris() {
+        return Colectii.stream(findAll()).map(formatter).toList();
     }
 
     @Override

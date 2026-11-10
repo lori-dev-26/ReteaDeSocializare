@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class InMemoryRepository<ID, E extends Entity<ID>> implements Repository<ID, E> {
-
     private final Validator<E> validator;
     private final Map<ID, E> entities = new LinkedHashMap<ID, E>();
 
