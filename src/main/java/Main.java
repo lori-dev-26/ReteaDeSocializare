@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
-public class  Main {
+public class Main {
     private static final int LUNGIME_MAXIMA = 50;
 
     private Main() {
@@ -27,11 +27,17 @@ public class  Main {
             RepositoryFactory factory = new RepositoryFactory(config);
 
             Validator<Utilizator> lungimeNume = u -> {
+                if (u.getPrenume() == null || u.getPrenume().trim().isEmpty() ||
+                        u.getNume() == null || u.getNume().trim().isEmpty()) {
+                    throw new ValidationException("Numele si prenumele nu pot fi goale.");
+                }
                 if (u.getPrenume().length() > LUNGIME_MAXIMA || u.getNume().length() > LUNGIME_MAXIMA) {
-                    throw new ValidationException("Prenumele și numele pot avea cel mult "
+                    throw new ValidationException("Prenumele si numele pot avea cel mult "
                             + LUNGIME_MAXIMA + " caractere.");
                 }
             };
+
+
             Repository<Long, Utilizator> utilizatori =
                     factory.createUtilizatorRepository(new UtilizatorValidator().andThen(lungimeNume));
             Repository<Tuple<Long, Long>, Prietenie> prietenii =
@@ -41,11 +47,8 @@ public class  Main {
             System.out.println("Persistenta prietenii:   " + prietenii.getClass().getSimpleName());
 
             new ConsoleUI(new Service(utilizatori, prietenii)).run();
-        } catch (RepositoryException e) {
+        } catch (RepositoryException | ValidationException e) {
             System.out.println("Aplicatia nu a putut porni: " + e.getMessage());
-            if (e.getCause() != null) {
-                System.out.println("  Cauza: " + e.getCause());
-            }
         }
     }
 
@@ -54,7 +57,7 @@ public class  Main {
 
         try (InputStream in = Main.class.getClassLoader().getResourceAsStream(resource)) {
             if (in == null) {
-                throw new RepositoryException("Nu am gasit resursa '" + resource + "' in classpath.");
+                throw new RepositoryException("Nu am gasit resursa '" + resource + "' in path.");
             }
             properties.load(in);
         } catch (IOException e) {

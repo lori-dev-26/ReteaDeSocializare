@@ -14,20 +14,16 @@ public class UtilizatorValidator implements Validator<Utilizator> {
 
         StringBuilder erori = new StringBuilder();
 
-        if (utilizator.getId() == null || utilizator.getId() < 0) {
+        if (utilizator.getId() != null && utilizator.getId() < 0) {
             erori.append("Id-ul trebuie sa fie un numar nenegativ.\n");
         }
 
         if (esteGol(utilizator.getPrenume())) {
             erori.append("Prenumele nu poate fi gol.\n");
-        } else if (utilizator.getPrenume().contains(";")) {
-            erori.append("Prenumele nu poate contine caracterul ';'.\n");
         }
 
         if (esteGol(utilizator.getNume())) {
             erori.append("Numele nu poate fi gol.\n");
-        } else if (utilizator.getNume().contains(";")) {
-            erori.append("Numele nu poate contine caracterul ';'.\n");
         }
 
         if (erori.length() > 0) {

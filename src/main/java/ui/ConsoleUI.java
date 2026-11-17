@@ -47,18 +47,18 @@ public class ConsoleUI {
                     System.out.println("La revedere!");
                     return;
                 }
-                comenzi.getOrDefault(cheie, () -> System.out.println("Optiune invalida.")).run();
+                Runnable comanda = comenzi.get(cheie);
+                if (comanda == null) {
+                    System.out.println("Eroare: Optiune invalida.");
+                    continue;
+                }
+                comanda.run();
             } catch (ValidationException | ServiceException e) {
                 System.out.println("Eroare: " + e.getMessage());
             } catch (RepositoryException e) {
                 System.out.println("Eroare de persistenta: " + e.getMessage());
-                if (e.getCause() != null) {
-                    System.out.println("  Cauza: " + e.getCause());
-                }
             } catch (UnsupportedOperationException e) {
                 System.out.println("Operatie nesuportata: " + e.getMessage());
-            } catch (NumberFormatException e) {
-                System.out.println("Eroare: id-ul trebuie sa fie un numar intreg.");
             }
         }
     }
@@ -167,7 +167,18 @@ public class ConsoleUI {
 
     private Long citesteId(String mesaj) {
         String text = citesteLinie(mesaj);
-        return Long.parseLong(text == null ? "" : text.trim());
+        if (text == null || text.trim().isEmpty()) {
+            throw new ValidationException("Id-ul nu poate fi gol.");
+        }
+        try {
+            long id = Long.parseLong(text.trim());
+            if (id < 0) {
+                throw new ValidationException("Id-ul trebuie sa fie un numar nenegativ.");
+            }
+            return id;
+        } catch (NumberFormatException e) {
+            throw new ValidationException("Id-ul introdus nu este valid.");
+        }
     }
 
     private String citesteLinie(String mesaj) {

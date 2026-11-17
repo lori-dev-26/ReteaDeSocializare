@@ -3,3 +3,6 @@ out/
 *.class
 .DS_Store
 *.iml
+.gradle/
+build/
+src/main/resources/config.properties

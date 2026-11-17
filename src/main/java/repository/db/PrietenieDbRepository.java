@@ -5,7 +5,18 @@ import domain.Tuple;
 import repository.Repository;
 import validation.Validator;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+
 public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prietenie> {
+    private static final String COLUMNS = "id1, id2, friends_from";
+
     private final Validator<Prietenie> validator;
     private final String url;
     private final String user;
@@ -18,28 +29,99 @@ public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prie
         this.password = password;
     }
 
+    private Connection connect() throws SQLException {
+        return DriverManager.getConnection(url, user, password);
+    }
+
+    private static Prietenie map(ResultSet rs) throws SQLException {
+        return new Prietenie(rs.getLong("id1"), rs.getLong("id2"),
+                rs.getTimestamp("friends_from").toLocalDateTime());
+    }
+
+    private static void checkId(Tuple<Long, Long> id) {
+        if (id == null || id.getFirst() == null || id.getSecond() == null) {
+            throw new IllegalArgumentException("id must be not null");
+        }
+    }
+
     @Override
     public Prietenie findOne(Tuple<Long, Long> id) {
-        throw new UnsupportedOperationException("PrietenieDbRepository.findOne nu este implementat inca");
+        checkId(id);
+        String sql = "SELECT " + COLUMNS + " FROM friendships WHERE id1 = ? AND id2 = ?";
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, id.getFirst());
+            ps.setLong(2, id.getSecond());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Iterable<Prietenie> findAll() {
-        throw new UnsupportedOperationException("PrietenieDbRepository.findAll nu este implementat inca");
+        String sql = "SELECT " + COLUMNS + " FROM friendships ORDER BY id1, id2";
+        List<Prietenie> friendships = new ArrayList<>();
+        try (Connection c = connect();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                friendships.add(map(rs));
+            }
+            return friendships;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Prietenie save(Prietenie entity) {
-        throw new UnsupportedOperationException("PrietenieDbRepository.save nu este implementat inca");
+        if (entity == null) {
+            throw new IllegalArgumentException("entity must be not null");
+        }
+        validator.validate(entity);
+        String sql = "INSERT INTO friendships(id1, id2, friends_from) VALUES (?, ?, ?) "
+                + "ON CONFLICT (id1, id2) DO NOTHING";
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, entity.getIdUtilizator1());
+            ps.setLong(2, entity.getIdUtilizator2());
+            ps.setTimestamp(3, Timestamp.valueOf(entity.getData()));
+            return ps.executeUpdate() == 0 ? entity : null;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Prietenie delete(Tuple<Long, Long> id) {
-        throw new UnsupportedOperationException("PrietenieDbRepository.delete nu este implementat inca");
+        checkId(id);
+        String sql = "DELETE FROM friendships WHERE id1 = ? AND id2 = ? RETURNING " + COLUMNS;
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, id.getFirst());
+            ps.setLong(2, id.getSecond());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Prietenie update(Prietenie entity) {
-        throw new UnsupportedOperationException("PrietenieDbRepository.update nu este implementat inca");
+        if (entity == null) {
+            throw new IllegalArgumentException("entity must be not null");
+        }
+        validator.validate(entity);
+        String sql = "UPDATE friendships SET friends_from = ? WHERE id1 = ? AND id2 = ?";
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setTimestamp(1, Timestamp.valueOf(entity.getData()));
+            ps.setLong(2, entity.getIdUtilizator1());
+            ps.setLong(3, entity.getIdUtilizator2());
+            return ps.executeUpdate() == 0 ? entity : null;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 }

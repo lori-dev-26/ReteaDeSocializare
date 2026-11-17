@@ -1,47 +1,38 @@
-LABORATOR 4 - Refactorizare in stil Java 8
+LABORATOR 5 - Baza de date PostgreSQL (JDBC)
 
-Aplicatia face la fel ca la laboratorul 3.
-Am rulat 9 scenarii pe codul din lab 3 si pe cel nou (FILE, MEMORY, DATABASE, tip invalid,
-fisiere corupte, fisier lipsa, proprietate lipsa, retea mai mare): rezultatele sunt identice.
-Singura diferenta: la pornire se afiseaza FileRepository in loc de UtilizatorFileRepository.
+PORNIRE
+1. Creeaza baza socialnetwork si ruleaza schema.sql (tabelele users si friendships).
+2. Copiaza config.example.properties ca src/main/resources/config.properties si pune
+   db.user / db.password reale. Fisierul config.properties este in .gitignore.
+3. repository.type = DATABASE | FILE | MEMORY comuta persistenta, fara alta modificare de cod.
+4. Driverul org.postgresql:postgresql:42.7.7 este in build.gradle.kts. Rulare: Main.
 
-1. Interfete functionale folosite
-- Validator: @FunctionalInterface + andThen. In Main, regula "cel mult 50 de caractere" e o lambda
-  compusa cu UtilizatorValidator (neschimbat).
-- Predicate: Repository.findAll(Predicate), CriteriiUtilizator, Service.cautaUtilizatori.
-  Criteriile despre prieteni primesc functia "numar de prieteni" (service::numarPrieteni),
-  pentru ca Utilizator nu isi retine prietenii.
-- Function: FileRepository (linie <-> entitate), RepositoryFactory (tip -> repository).
-- Runnable: meniul din ConsoleUI (Map<String, Runnable>), in loc de switch.
-- Comparator: Comparator.comparingInt la cea mai sociabila comunitate.
+1. STERGEREA UNUI UTILIZATOR: ON DELETE CASCADE + stergere explicita in service
+Am pus ON DELETE CASCADE pe ambele chei straine, deci baza de date nu poate ramane cu
+prietenii care arata spre un utilizator sters, oricine ar face stergerea (aplicatia, pgAdmin,
+alt program). Am pastrat si stergerea explicita din Service.stergeUtilizator, pentru ca aplicatia
+merge si cu FILE si MEMORY, iar acolo nu exista cascada. Cu DATABASE, cascada ramane plasa
+de siguranta.
 
-2. Referinte la metode
-- statica: FormateFisier::utilizatorDinLinie
-- obiect anume: System.out::println, prietenii::delete, service::numarPrieteni
-- obiect oarecare: Prietenie::getId, Entity::getId
-- constructor: InMemoryRepository::new, TreeMap::new
+2. ID-UL UTILIZATORILOR ESTE GENERAT DE STOCARE
+Service.adaugaUtilizator creeaza Utilizator cu id null. Repository-ul seteaza id-ul la save:
+- DATABASE: GENERATED ALWAYS AS IDENTITY + RETURN_GENERATED_KEYS (getGeneratedKeys).
+- MEMORY / FILE: generator max(id)+1, dat de RepositoryFactory.
+UtilizatorValidator accepta id null (la update, repository-ul verifica separat ca id-ul exista).
 
-3. Bucle inlocuite (inainte -> dupa)
-Service.stergeUtilizator   | 2 x for                    | findAll(filtru) -> map -> forEach
-Service.urmatorulId        | for cu max                 | mapToLong -> max -> orElse
-Service.listaAdiacenta     | 2 x for                    | filter, flatMap, collect(groupingBy, toMap)
-Service.comunitati         | for + lista exterioara     | map(dfs) -> filter -> toList
-Service.dfs                | for-each pe vecini         | filter(nevizitat) -> forEach
-Service.celMaiSociabila    | for + comparatie manuala   | map -> max(comparingInt) -> Optional
-FileRepository.loadData    | while(readLine)            | Files.lines + IntStream.range + forEach
-FileRepository.writeData   | for + BufferedWriter       | stream -> map(formatter) -> Files.write
-ConsoleUI (afisari)        | for-each                   | stream -> map -> forEach(println)
-ConsoleUI.run              | switch                     | Map<String, Runnable>
-RepositoryFactory          | 2 x switch                 | Map<RepositoryType, Function>
+3. SQL
+- Doar PreparedStatement cu ?; valorile nu se concateneaza in text SQL, deci un nume cu
+  '); DROP TABLE users; -- se salveaza ca text obisnuit.
+- Connection / PreparedStatement / ResultSet sunt in try-with-resources.
+- delete foloseste DELETE ... RETURNING (o singura interogare, atomic) si intoarce entitatea stearsa.
+- Prieteniile se salveaza cu ON CONFLICT DO NOTHING; executeUpdate()==0 inseamna "exista deja".
 
-4. Alegeri
-- Optional in Repository: am pastrat null (ca in lab 3), pentru ca schimbarea ar fi atins toate
-  implementarile si semnificatia lui save/update. Optional se foloseste in service si UI
-  (cautaUtilizator, celMaiSociabilaComunitate, orElseThrow, orElse, ifPresentOrElse).
-- Template Method vs Function: am ales Function. Un singur FileRepository in loc de doua subclase
-  si AbstractFileRepository; formatul liniilor sta in FormateFisier, folosit prin referinte la metode.
+4. VALIDARI MUTATE
+Caracterul ';' nu mai e interzis in UtilizatorValidator: era o restrictie a formatului de fisier.
+Acum e verificat doar la scrierea in fisier (FormateFisier). Regula "doar litere" din Main a fost
+scoasa, ca sa se poata salva orice text in baza de date.
 
-5. Bucle pastrate
-- Service.extinde: backtracking pentru cel mai lung drum (starea comuna se modifica si se
-  restaureaza la fiecare pas; cu stream-uri ar fi mai greu de citit).
-- ConsoleUI.run: while(true) este bucla meniului, nu parcurge o colectie.
+5. EXCEPTII
+SQLException se impacheteaza in RepositoryException (clasa DbErrors, dupa SQLState): server oprit,
+autentificare esuata, baza inexistenta, tabele lipsa, FK, unic, CHECK. UI afiseaza doar mesajul,
+fara stack trace si fara catch (Exception).

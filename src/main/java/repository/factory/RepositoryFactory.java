@@ -1,5 +1,6 @@
 package repository.factory;
 
+import domain.Entity;
 import domain.Prietenie;
 import domain.Tuple;
 import domain.Utilizator;
@@ -10,8 +11,10 @@ import repository.Repository;
 import repository.RepositoryException;
 import repository.db.PrietenieDbRepository;
 import repository.db.UtilizatorDbRepository;
+import util.Colectii;
 import validation.Validator;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -19,6 +22,8 @@ import java.util.function.Function;
 
 public class RepositoryFactory {
     private final Properties config;
+
+    // switch inlocuit cu Map<RepositoryType, Function>
 
     private final Map<RepositoryType, Function<Validator<Utilizator>, Repository<Long, Utilizator>>>
             creatoriUtilizatori;
@@ -29,9 +34,11 @@ public class RepositoryFactory {
         this.config = config;
 
         this.creatoriUtilizatori = Map.of(
-                RepositoryType.MEMORY, InMemoryRepository::new,
+                RepositoryType.MEMORY, validator -> new InMemoryRepository<>(validator,
+                        RepositoryFactory::urmatorulIdUtilizator),
                 RepositoryType.FILE, validator -> new FileRepository<>(validator, readProperty("file.utilizatori"),
-                        FormateFisier::utilizatorDinLinie, FormateFisier::utilizatorCaLinie),
+                        FormateFisier::utilizatorDinLinie, FormateFisier::utilizatorCaLinie,
+                        RepositoryFactory::urmatorulIdUtilizator),
                 RepositoryType.DATABASE, validator -> new UtilizatorDbRepository(validator,
                         readProperty("db.url"), readProperty("db.user"), readProperty("db.password")));
         this.creatoriPrietenii = Map.of(
@@ -40,6 +47,11 @@ public class RepositoryFactory {
                         FormateFisier::prietenieDinLinie, FormateFisier::prietenieCaLinie),
                 RepositoryType.DATABASE, validator -> new PrietenieDbRepository(validator,
                         readProperty("db.url"), readProperty("db.user"), readProperty("db.password")));
+    }
+
+    // MEMORY si FILE nu au baza de date care sa genereze id-ul, deci se foloseste max(id) + 1
+    private static Long urmatorulIdUtilizator(Collection<Utilizator> existenti) {
+        return Colectii.stream(existenti).mapToLong(Entity::getId).max().orElse(0) + 1;
     }
 
     public Repository<Long, Utilizator> createUtilizatorRepository(Validator<Utilizator> validator) {
@@ -54,7 +66,7 @@ public class RepositoryFactory {
             Map<RepositoryType, Function<Validator<E>, Repository<ID, E>>> creatori, Validator<E> validator) {
         RepositoryType type = readType();
         return Optional.ofNullable(creatori.get(type))
-                .orElseThrow(() -> new RepositoryException("Tip de persistență necunoscut: " + type))
+                .orElseThrow(() -> new RepositoryException("Tip de persistenta necunoscut: " + type))
                 .apply(validator);
     }
 
@@ -63,7 +75,7 @@ public class RepositoryFactory {
         try {
             return RepositoryType.valueOf(value.toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new RepositoryException("Valoare necunoscută pentru repository.type: '" + value
+            throw new RepositoryException("Valoare necunoscuta pentru repository.type: '" + value
                     + "'. Valori permise: MEMORY, FILE, DATABASE.", e);
         }
     }
@@ -71,7 +83,7 @@ public class RepositoryFactory {
     private String readProperty(String key) {
         String value = config.getProperty(key);
         if (value == null || value.trim().isEmpty()) {
-            throw new RepositoryException("Lipsește proprietatea '" + key + "' din config.properties.");
+            throw new RepositoryException("Lipseste proprietatea '" + key + "' din config.properties.");
         }
         return value.trim();
     }

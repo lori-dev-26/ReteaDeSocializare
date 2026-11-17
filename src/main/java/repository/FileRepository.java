@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeParseException;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -23,7 +24,13 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
 
     public FileRepository(Validator<E> validator, String fileName,
                           Function<String, E> parser, Function<E, String> formatter) {
-        super(validator);
+        this(validator, fileName, parser, formatter, null);
+    }
+
+    public FileRepository(Validator<E> validator, String fileName,
+                          Function<String, E> parser, Function<E, String> formatter,
+                          Function<Collection<E>, ID> idGenerator) {
+        super(validator, idGenerator);
         this.fileName = fileName;
         this.parser = parser;
         this.formatter = formatter;
@@ -40,7 +47,7 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
         try (Stream<String> stream = Files.lines(path, StandardCharsets.UTF_8)) {
             linii = stream.toList();
         } catch (IOException | UncheckedIOException e) {
-            throw new RepositoryException("Fișierul " + fileName + " nu poate fi citit.", e);
+            throw new RepositoryException("Fisierul " + fileName + " nu poate fi citit.", e);
         }
 
         IntStream.range(0, linii.size())
@@ -60,9 +67,11 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
     }
 
     private String location(int lineNumber) {
-        return "Linie incorectă în " + fileName + ", linia " + lineNumber;
+        return "Linie incorecta in " + fileName + ", linia " + lineNumber;
     }
 
+
+    // schimbat din for
     private void writeData() {
         Path path = Path.of(fileName);
         try {
@@ -72,7 +81,7 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
             List<String> linii = liniiDeScris();
             Files.write(path, linii, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new RepositoryException("Fișierul " + fileName + " nu poate fi scris.", e);
+            throw new RepositoryException("Fisierul " + fileName + " nu poate fi scris.", e);
         }
     }
 
@@ -80,8 +89,16 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
         return Colectii.stream(findAll()).map(formatter).toList();
     }
 
+    // formatter-ul arunca exceptie daca valoarea nu se poate scrie in fisier (ex: ';')
+    private void checkFormat(E entity) {
+        if (entity != null) {
+            formatter.apply(entity);
+        }
+    }
+
     @Override
     public E save(E entity) {
+        checkFormat(entity);
         E result = super.save(entity);
         if (result == null) {
             writeData();
@@ -100,6 +117,7 @@ public final class FileRepository<ID, E extends Entity<ID>> extends InMemoryRepo
 
     @Override
     public E update(E entity) {
+        checkFormat(entity);
         E result = super.update(entity);
         if (result == null) {
             writeData();

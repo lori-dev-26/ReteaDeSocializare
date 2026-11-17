@@ -32,12 +32,15 @@ public class Service {
     }
 
     public Utilizator adaugaUtilizator(String prenume, String nume) {
-        Utilizator utilizator = new Utilizator(urmatorulId(), taie(prenume), taie(nume));
+        Utilizator utilizator = new Utilizator(null, taie(prenume), taie(nume));
         if (utilizatori.save(utilizator) != null) {
-            throw new ServiceException("Există deja un utilizator cu id-ul " + utilizator.getId() + ".");
+            throw new ServiceException("Utilizatorul nu a putut fi adăugat.");
         }
-        return utilizator;
+        return utilizator; // id-ul a fost setat de repository la salvare
     }
+
+    // aici stream este sursa, map este intermediara
+    // iar forEach este terminala
 
     public Utilizator stergeUtilizator(Long id) {
         cautaUtilizator(id).orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
@@ -86,6 +89,9 @@ public class Service {
     public int numarComunitati() {
         return comunitati(listaAdiacenta()).size();
     }
+
+
+    // transformat si aici din bucla in:
 
     public Optional<List<Long>> celMaiSociabilaComunitate() {
         Map<Long, List<Long>> adiacenta = listaAdiacenta();
@@ -163,13 +169,6 @@ public class Service {
         Optional.ofNullable(id)
                 .flatMap(this::cautaUtilizator)
                 .orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
-    }
-
-    private long urmatorulId() {
-        return Colectii.stream(utilizatori.findAll())
-                .mapToLong(Entity::getId)
-                .max()
-                .orElse(0) + 1;
     }
 
     private String taie(String s) {

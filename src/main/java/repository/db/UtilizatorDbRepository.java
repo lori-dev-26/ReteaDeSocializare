@@ -2,9 +2,21 @@ package repository.db;
 
 import domain.Utilizator;
 import repository.Repository;
+import repository.RepositoryException;
 import validation.Validator;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
 public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
+    private static final String COLUMNS = "id, first_name, last_name";
+
     private final Validator<Utilizator> validator;
     private final String url;
     private final String user;
@@ -17,28 +29,99 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
         this.password = password;
     }
 
+    private Connection connect() throws SQLException {
+        return DriverManager.getConnection(url, user, password);
+    }
+
+    private static Utilizator map(ResultSet rs) throws SQLException {
+        return new Utilizator(rs.getLong("id"), rs.getString("first_name"), rs.getString("last_name"));
+    }
+
     @Override
     public Utilizator findOne(Long id) {
-        throw new UnsupportedOperationException("UtilizatorDbRepository.findOne nu este implementat inca");
+        if (id == null) {
+            throw new IllegalArgumentException("id must be not null");
+        }
+        String sql = "SELECT " + COLUMNS + " FROM users WHERE id = ?";
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Iterable<Utilizator> findAll() {
-        throw new UnsupportedOperationException("UtilizatorDbRepository.findAll nu este implementat inca");
+        String sql = "SELECT " + COLUMNS + " FROM users ORDER BY id";
+        List<Utilizator> users = new ArrayList<>();
+        try (Connection c = connect();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                users.add(map(rs));
+            }
+            return users;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Utilizator save(Utilizator entity) {
-        throw new UnsupportedOperationException("UtilizatorDbRepository.save nu este implementat inca");
+        if (entity == null) {
+            throw new IllegalArgumentException("entity must be not null");
+        }
+        validator.validate(entity);
+        String sql = "INSERT INTO users(first_name, last_name) VALUES (?, ?)";
+        try (Connection c = connect();
+             PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, entity.getPrenume());
+            ps.setString(2, entity.getNume());
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    entity.setId(keys.getLong("id"));
+                }
+            }
+            return null;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Utilizator delete(Long id) {
-        throw new UnsupportedOperationException("UtilizatorDbRepository.delete nu este implementat inca");
+        if (id == null) {
+            throw new IllegalArgumentException("id must be not null");
+        }
+        String sql = "DELETE FROM users WHERE id = ? RETURNING " + COLUMNS;
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? map(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 
     @Override
     public Utilizator update(Utilizator entity) {
-        throw new UnsupportedOperationException("UtilizatorDbRepository.update nu este implementat inca");
+        if (entity == null || entity.getId() == null) {
+            throw new IllegalArgumentException("entity and its id must be not null");
+        }
+        validator.validate(entity);
+        String sql = "UPDATE users SET first_name = ?, last_name = ? WHERE id = ?";
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, entity.getPrenume());
+            ps.setString(2, entity.getNume());
+            ps.setLong(3, entity.getId());
+            return ps.executeUpdate() == 0 ? entity : null;
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
     }
 }
