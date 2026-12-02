@@ -1,5 +1,6 @@
 package repository.factory;
 
+import domain.CererePrietenie;
 import domain.Entity;
 import domain.Prietenie;
 import domain.Tuple;
@@ -9,6 +10,7 @@ import repository.FormateFisier;
 import repository.InMemoryRepository;
 import repository.Repository;
 import repository.RepositoryException;
+import repository.db.CererePrietenieDbRepository;
 import repository.db.PrietenieDbRepository;
 import repository.db.UtilizatorDbRepository;
 import util.Colectii;
@@ -59,6 +61,23 @@ public class RepositoryFactory {
 
     public Repository<Tuple<Long, Long>, Prietenie> createPrietenieRepository(Validator<Prietenie> validator) {
         return creeaza(creatoriPrietenii, validator);
+    }
+
+    /**
+     * Creates the friend request repository. Friend requests are saved only in the database,
+     * so {@code repository.type} must be DATABASE.
+     *
+     * @param validator the validator for friend requests
+     * @return the repository for friend requests
+     * @throws RepositoryException if repository.type is not DATABASE or a needed property is missing
+     */
+    // Lab 7: cererile de prietenie se salveaza doar in baza de date
+    public Repository<Long, CererePrietenie> createCererePrietenieRepository(Validator<CererePrietenie> validator) {
+        if (readType() != RepositoryType.DATABASE) {
+            throw new RepositoryException("Cererile de prietenie merg doar cu repository.type=DATABASE.");
+        }
+        return new CererePrietenieDbRepository(validator,
+                readProperty("db.url"), readProperty("db.user"), readProperty("db.password"));
     }
 
     private <ID, E extends domain.Entity<ID>> Repository<ID, E> creeaza(

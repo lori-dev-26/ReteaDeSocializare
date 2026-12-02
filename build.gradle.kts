@@ -1,5 +1,7 @@
 plugins {
     application
+    // Lab 7: pluginul JavaFX
+    id("org.openjfx.javafxplugin") version "0.1.0"
 }
 
 repositories {
@@ -16,10 +18,14 @@ java {
     }
 }
 
-application {
-    mainClass = "Main"
+// Lab 7: modulele JavaFX folosite
+javafx {
+    version = "21.0.6"
+    modules("javafx.controls", "javafx.fxml")
 }
 
-tasks.named<JavaExec>("run") {
-    standardInput = System.`in`
+application {
+    // Lab 7: pornim din modulul din module-info.java
+    mainModule = "socialnetwork"
+    mainClass = "app.StartApplication"
 }

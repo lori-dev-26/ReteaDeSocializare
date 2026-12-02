@@ -1,1 +1,0 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"domain"},{"l":"repository"},{"l":"repository.db"},{"l":"repository.factory"},{"l":"service"},{"l":"ui"},{"l":"util"},{"l":"util.paging"},{"l":"validation"}];updateSearchResults();

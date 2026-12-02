@@ -8,6 +8,10 @@ import repository.FriendsPagingRepository;
 import repository.PagingRepository;
 import repository.Repository;
 import util.Colectii;
+import util.events.ChangeEventType;
+import util.events.EntityChangeEvent;
+import util.observer.Observable;
+import util.observer.Observer;
 import util.paging.Page;
 import util.paging.Pageable;
 
@@ -26,13 +30,31 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public class Service {
+
+//Service este Observable si anunta controllerele dupa fiecare modificare
+public class Service implements Observable<EntityChangeEvent> {
     private final Repository<Long, Utilizator> utilizatori;
     private final Repository<Tuple<Long, Long>, Prietenie> prietenii;
+    private final List<Observer<EntityChangeEvent>> observers = new ArrayList<>();
 
     public Service(Repository<Long, Utilizator> utilizatori, Repository<Tuple<Long, Long>, Prietenie> prietenii) {
         this.utilizatori = utilizatori;
         this.prietenii = prietenii;
+    }
+
+    @Override
+    public void addObserver(Observer<EntityChangeEvent> observer) {
+        observers.add(observer);
+    }
+
+    @Override
+    public void removeObserver(Observer<EntityChangeEvent> observer) {
+        observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(EntityChangeEvent event) {
+        observers.forEach(observer -> observer.update(event));
     }
 
     public Utilizator adaugaUtilizator(String prenume, String nume) {
@@ -40,7 +62,19 @@ public class Service {
         if (utilizatori.save(utilizator) != null) {
             throw new ServiceException("Utilizatorul nu a putut fi adaugat.");
         }
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, utilizator)); // Lab 7
         return utilizator; // id-ul a fost setat de repository la salvare
+    }
+
+    // modificarea unui utilizator, folosita de fereastra de editare
+    public Utilizator modificaUtilizator(Long id, String prenume, String nume) {
+        verificaExista(id);
+        Utilizator utilizator = new Utilizator(id, taie(prenume), taie(nume));
+        if (utilizatori.update(utilizator) != null) {
+            throw new ServiceException("Nu exista utilizator cu id-ul " + id + ".");
+        }
+        notifyObservers(new EntityChangeEvent(ChangeEventType.UPDATE, utilizator));
+        return utilizator;
     }
 
     // aici stream este sursa, map este intermediara
@@ -52,7 +86,9 @@ public class Service {
         prietenii.findAll(p -> p.contine(id)).stream()
                 .map(Prietenie::getId)
                 .forEach(prietenii::delete);
-        return utilizatori.delete(id);
+        Utilizator sters = utilizatori.delete(id);
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE, sters)); // Lab 7
+        return sters;
     }
 
     public Optional<Utilizator> cautaUtilizator(Long id) {
@@ -95,12 +131,15 @@ public class Service {
         if (prietenii.save(prietenie) != null) {
             throw new ServiceException("Utilizatorii " + id1 + " si " + id2 + " sunt deja prieteni.");
         }
+        notifyObservers(new EntityChangeEvent(ChangeEventType.ADD, prietenie)); // Lab 7
         return prietenie;
     }
 
     public Prietenie stergePrieten(Long id1, Long id2) {
-        return Optional.ofNullable(prietenii.delete(new Prietenie(id1, id2).getId()))
+        Prietenie stearsa = Optional.ofNullable(prietenii.delete(new Prietenie(id1, id2).getId()))
                 .orElseThrow(() -> new ServiceException("Utilizatorii " + id1 + " si " + id2 + " nu sunt prieteni."));
+        notifyObservers(new EntityChangeEvent(ChangeEventType.DELETE, stearsa)); // Lab 7
+        return stearsa;
     }
 
     public List<Prietenie> getPrietenii() {
