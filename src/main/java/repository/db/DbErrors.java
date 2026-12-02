@@ -14,17 +14,17 @@ final class DbErrors {
         if (state.startsWith("08")) {
             message = "Nu ma pot conecta la baza de date. Verifica daca serverul PostgreSQL este pornit.";
         } else if (state.startsWith("28")) {
-            message = "Utilizator sau parola gresita pentru baza de date.";
+            message = "Utilizator sau parola gresita.";
         } else if (state.equals("3D000")) {
             message = "Baza de date din db.url nu exista.";
         } else if (state.equals("42P01")) {
-            message = "Tabelele nu exista. Ruleaza schema.sql.";
+            message = "Tabelele nu exista.";
         } else if (state.equals("23503")) {
-            message = "Utilizatorul referit nu exista.";
+            message = "Utilizatorul nu exista.";
         } else if (state.equals("23505")) {
             message = "Inregistrarea exista deja.";
         } else if (state.equals("23514")) {
-            message = "Datele incalca o regula a bazei de date (id1 trebuie sa fie mai mic decat id2).";
+            message = "Datele incalca o regula a bazei de date.";
         } else {
             message = "Eroare la accesarea bazei de date.";
         }

@@ -2,7 +2,11 @@ package repository.db;
 
 import domain.Prietenie;
 import domain.Tuple;
+import domain.Utilizator;
+import repository.FriendsPagingRepository;
 import repository.Repository;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.Validator;
 
 import java.sql.Connection;
@@ -14,7 +18,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 
-public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prietenie> {
+public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prietenie>, FriendsPagingRepository {
     private static final String COLUMNS = "id1, id2, friends_from";
 
     private final Validator<Prietenie> validator;
@@ -76,6 +80,42 @@ public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prie
     }
 
     @Override
+    public Page<Utilizator> findFriendsOnPage(Long userId, Pageable pageable) {
+        String countSql = "SELECT count(*) FROM friendships WHERE id1 = ? OR id2 = ?";
+        String pageSql = "SELECT u.id, u.first_name, u.last_name FROM friendships f "
+                + "JOIN users u ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END "
+                + "WHERE f.id1 = ? OR f.id2 = ? ORDER BY u.id LIMIT ? OFFSET ?";
+        try (Connection c = connect()) {
+            long total;
+            try (PreparedStatement ps = c.prepareStatement(countSql)) {
+                ps.setLong(1, userId);
+                ps.setLong(2, userId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    total = rs.getLong(1);
+                }
+            }
+            List<Utilizator> friends = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement(pageSql)) {
+                ps.setLong(1, userId);
+                ps.setLong(2, userId);
+                ps.setLong(3, userId);
+                ps.setInt(4, pageable.pageSize());
+                ps.setLong(5, pageable.offset());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        friends.add(new Utilizator(rs.getLong("id"), rs.getString("first_name"),
+                                rs.getString("last_name")));
+                    }
+                }
+            }
+            return new Page<>(friends, total);
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
+    }
+
+    @Override
     public Prietenie save(Prietenie entity) {
         if (entity == null) {
             throw new IllegalArgumentException("entity must be not null");
@@ -111,7 +151,7 @@ public class PrietenieDbRepository implements Repository<Tuple<Long, Long>, Prie
     @Override
     public Prietenie update(Prietenie entity) {
         if (entity == null) {
-            throw new IllegalArgumentException("entity must be not null");
+            throw new IllegalArgumentException("entitatea nu poate fi goala");
         }
         validator.validate(entity);
         String sql = "UPDATE friendships SET friends_from = ? WHERE id1 = ? AND id2 = ?";

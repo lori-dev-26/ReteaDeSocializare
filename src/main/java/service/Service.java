@@ -4,8 +4,12 @@ import domain.Entity;
 import domain.Prietenie;
 import domain.Tuple;
 import domain.Utilizator;
+import repository.FriendsPagingRepository;
+import repository.PagingRepository;
 import repository.Repository;
 import util.Colectii;
+import util.paging.Page;
+import util.paging.Pageable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,7 +38,7 @@ public class Service {
     public Utilizator adaugaUtilizator(String prenume, String nume) {
         Utilizator utilizator = new Utilizator(null, taie(prenume), taie(nume));
         if (utilizatori.save(utilizator) != null) {
-            throw new ServiceException("Utilizatorul nu a putut fi adăugat.");
+            throw new ServiceException("Utilizatorul nu a putut fi adaugat.");
         }
         return utilizator; // id-ul a fost setat de repository la salvare
     }
@@ -43,7 +47,7 @@ public class Service {
     // iar forEach este terminala
 
     public Utilizator stergeUtilizator(Long id) {
-        cautaUtilizator(id).orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
+        cautaUtilizator(id).orElseThrow(() -> new ServiceException("Nu exista utilizator cu id-ul " + id + "."));
 
         prietenii.findAll(p -> p.contine(id)).stream()
                 .map(Prietenie::getId)
@@ -63,19 +67,40 @@ public class Service {
         return Colectii.stream(utilizatori.findAll()).toList();
     }
 
+    public boolean paginareDisponibila() {
+        return utilizatori instanceof PagingRepository && prietenii instanceof FriendsPagingRepository;
+    }
+
+    public Page<Utilizator> getUtilizatoriPePagina(int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (!(utilizatori instanceof PagingRepository<Long, Utilizator> paginat)) {
+            throw new UnsupportedOperationException("paginarea merge doar cu repository.type=DATABASE");
+        }
+        return paginat.findAllOnPage(pageable);
+    }
+
+    public Page<Utilizator> getPrieteniPePagina(Long idUtilizator, int pageNumber, int pageSize) {
+        Pageable pageable = new Pageable(pageNumber, pageSize);
+        if (!(prietenii instanceof FriendsPagingRepository paginat)) {
+            throw new UnsupportedOperationException("paginarea merge doar cu repository.type=DATABASE");
+        }
+        verificaExista(idUtilizator);
+        return paginat.findFriendsOnPage(idUtilizator, pageable);
+    }
+
     public Prietenie adaugaPrieten(Long id1, Long id2) {
         verificaExista(id1);
         verificaExista(id2);
         Prietenie prietenie = new Prietenie(id1, id2);
         if (prietenii.save(prietenie) != null) {
-            throw new ServiceException("Utilizatorii " + id1 + " și " + id2 + " sunt deja prieteni.");
+            throw new ServiceException("Utilizatorii " + id1 + " si " + id2 + " sunt deja prieteni.");
         }
         return prietenie;
     }
 
     public Prietenie stergePrieten(Long id1, Long id2) {
         return Optional.ofNullable(prietenii.delete(new Prietenie(id1, id2).getId()))
-                .orElseThrow(() -> new ServiceException("Utilizatorii " + id1 + " și " + id2 + " nu sunt prieteni."));
+                .orElseThrow(() -> new ServiceException("Utilizatorii " + id1 + " si " + id2 + " nu sunt prieteni."));
     }
 
     public List<Prietenie> getPrietenii() {
@@ -168,7 +193,7 @@ public class Service {
     private void verificaExista(Long id) {
         Optional.ofNullable(id)
                 .flatMap(this::cautaUtilizator)
-                .orElseThrow(() -> new ServiceException("Nu există utilizator cu id-ul " + id + "."));
+                .orElseThrow(() -> new ServiceException("Nu exista utilizator cu id-ul " + id + "."));
     }
 
     private String taie(String s) {

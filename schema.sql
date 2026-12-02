@@ -1,5 +1,5 @@
 CREATE TABLE users (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, --aici generam idul userului
     first_name VARCHAR NOT NULL,
     last_name  VARCHAR NOT NULL
 );

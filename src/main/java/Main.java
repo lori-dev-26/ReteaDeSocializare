@@ -35,6 +35,9 @@ public class Main {
                     throw new ValidationException("Prenumele si numele pot avea cel mult "
                             + LUNGIME_MAXIMA + " caractere.");
                 }
+                if (areCifre(u.getPrenume()) || areCifre(u.getNume())) {
+                    throw new ValidationException("Numele si prenumele nu pot contine cifre.");
+                }
             };
 
 
@@ -46,10 +49,20 @@ public class Main {
             System.out.println("Persistenta utilizatori: " + utilizatori.getClass().getSimpleName());
             System.out.println("Persistenta prietenii:   " + prietenii.getClass().getSimpleName());
 
-            new ConsoleUI(new Service(utilizatori, prietenii)).run();
+            int pageSize = Integer.parseInt(config.getProperty("page.size", "5").trim());
+            new ConsoleUI(new Service(utilizatori, prietenii), pageSize).run();
         } catch (RepositoryException | ValidationException e) {
             System.out.println("Aplicatia nu a putut porni: " + e.getMessage());
         }
+    }
+
+    private static boolean areCifre(String text) {
+        for (char c : text.toCharArray()) {
+            if (Character.isDigit(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static Properties loadConfiguration(String resource) {

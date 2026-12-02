@@ -5,18 +5,21 @@ import domain.Utilizator;
 import repository.RepositoryException;
 import service.Service;
 import service.ServiceException;
+import util.paging.Page;
 import validation.ValidationException;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class ConsoleUI {
     private static final DateTimeFormatter FORMAT_DATA = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     private final Service service;
+    private final int pageSize;
     private final Scanner scanner = new Scanner(System.in);
 
     private final Map<String, Runnable> comenzi = Map.of(
@@ -27,10 +30,12 @@ public class ConsoleUI {
             "5", this::adaugaPrieten,
             "6", this::stergePrieten,
             "7", this::afiseazaNumarComunitati,
-            "8", this::afiseazaCeaMaiSociabilaComunitate);
+            "8", this::afiseazaCeaMaiSociabilaComunitate,
+            "9", this::afiseazaPrieteniiUnuiUtilizator);
 
-    public ConsoleUI(Service service) {
+    public ConsoleUI(Service service, int pageSize) {
         this.service = service;
+        this.pageSize = pageSize;
     }
 
     public void run() {
@@ -74,10 +79,15 @@ public class ConsoleUI {
                 "6. Sterge prietenie",
                 "7. Afiseaza numarul de comunitati",
                 "8. Afiseaza cea mai sociabila comunitate",
+                "9. Afiseaza prietenii unui utilizator cu paging",
                 "0. Iesire").forEach(System.out::println);
     }
 
     private void afiseazaUtilizatori() {
+        if (service.paginareDisponibila()) {
+            navigheaza("Utilizatori", "(niciun utilizator)", pagina -> service.getUtilizatoriPePagina(pagina, pageSize));
+            return;
+        }
         System.out.println("Utilizatori:");
         List<Utilizator> lista = service.getUtilizatori();
 
@@ -85,6 +95,37 @@ public class ConsoleUI {
             System.out.println("  (niciun utilizator)");
         } else {
             lista.stream().map(u -> "  " + descriere(u)).forEach(System.out::println);
+        }
+    }
+
+    private void afiseazaPrieteniiUnuiUtilizator() {
+        Long id = citesteId("Id utilizator: ");
+        navigheaza("Prietenii lui " + nume(id), "(nu are prieteni)",
+                pagina -> service.getPrieteniPePagina(id, pagina, pageSize));
+    }
+
+    private void navigheaza(String titlu, String mesajGol, Function<Integer, Page<Utilizator>> incarca) {
+        int pagina = 0;
+        while (true) {
+            Page<Utilizator> rezultat = incarca.apply(pagina);
+            long total = Math.max(1, rezultat.totalPages(pageSize));
+            System.out.println(titlu + ":");
+            if (rezultat.elementsOnPage().isEmpty()) {
+                System.out.println("  " + mesajGol);
+            } else {
+                rezultat.elementsOnPage().forEach(u -> System.out.println("  " + descriere(u)));
+            }
+            System.out.println("Pagina " + (pagina + 1) + " din " + total);
+
+            String optiune = citesteLinie("[n] urmatoarea, [p] anterioara, [0] inapoi: ");
+            if (optiune == null || optiune.trim().equals("0")) {
+                return;
+            }
+            if (optiune.trim().equalsIgnoreCase("n") && pagina + 1 < total) {
+                pagina++;
+            } else if (optiune.trim().equalsIgnoreCase("p") && pagina > 0) {
+                pagina--;
+            }
         }
     }
 
@@ -103,6 +144,10 @@ public class ConsoleUI {
         System.out.println("Utilizator sters (impreuna cu prieteniile lui): " + descriere(sters));
     }
 
+
+
+
+
     private void afiseazaPrietenii() {
         System.out.println("Prietenii:");
         List<Prietenie> lista = service.getPrietenii();
@@ -116,6 +161,10 @@ public class ConsoleUI {
                     .forEach(System.out::println);
         }
     }
+
+
+
+
 
     private void adaugaPrieten() {
         Long id1 = citesteId("Id primul utilizator: ");

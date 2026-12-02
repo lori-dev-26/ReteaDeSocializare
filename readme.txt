@@ -1,38 +1,42 @@
-LABORATOR 5 - Baza de date PostgreSQL (JDBC)
+LABORATOR 5 - Baza de date PostgreSQL
 
-PORNIRE
-1. Creeaza baza socialnetwork si ruleaza schema.sql (tabelele users si friendships).
-2. Copiaza config.example.properties ca src/main/resources/config.properties si pune
-   db.user / db.password reale. Fisierul config.properties este in .gitignore.
-3. repository.type = DATABASE | FILE | MEMORY comuta persistenta, fara alta modificare de cod.
-4. Driverul org.postgresql:postgresql:42.7.7 este in build.gradle.kts. Rulare: Main.
+Pornire
+1. Creez baza socialnetwork si rulez schema.sql.
+2. Copiez config.example.properties in src/main/resources/config.properties si pun user-ul
+   si parola mea. config.properties este in .gitignore.
+3. In config.properties alegem persistenta cu repository.type = DATABASE, FILE sau MEMORY.
 
-1. STERGEREA UNUI UTILIZATOR: ON DELETE CASCADE + stergere explicita in service
-Am pus ON DELETE CASCADE pe ambele chei straine, deci baza de date nu poate ramane cu
-prietenii care arata spre un utilizator sters, oricine ar face stergerea (aplicatia, pgAdmin,
-alt program). Am pastrat si stergerea explicita din Service.stergeUtilizator, pentru ca aplicatia
-merge si cu FILE si MEMORY, iar acolo nu exista cascada. Cu DATABASE, cascada ramane plasa
-de siguranta.
+Stergerea unui utilizator
+Am folosit ON DELETE CASCADE pe cheile straine, deci cand sterg un utilizator, prieteniile
+lui dispar si din baza de date. Am lasat si stergerea din Service.stergeUtilizator, pentru
+ca aplicatia merge si cu FILE si MEMORY, unde nu exista cascada.
 
-2. ID-UL UTILIZATORILOR ESTE GENERAT DE STOCARE
-Service.adaugaUtilizator creeaza Utilizator cu id null. Repository-ul seteaza id-ul la save:
-- DATABASE: GENERATED ALWAYS AS IDENTITY + RETURN_GENERATED_KEYS (getGeneratedKeys).
-- MEMORY / FILE: generator max(id)+1, dat de RepositoryFactory.
-UtilizatorValidator accepta id null (la update, repository-ul verifica separat ca id-ul exista).
+Id-ul utilizatorilor
+Service creeaza utilizatorul fara id. La save, baza de date alege id-ul (GENERATED ALWAYS
+AS IDENTITY) si repository-ul il citeste cu getGeneratedKeys() si il pune pe obiect.
+La FILE si MEMORY id-ul este cel mai mare id + 1.
 
-3. SQL
-- Doar PreparedStatement cu ?; valorile nu se concateneaza in text SQL, deci un nume cu
-  '); DROP TABLE users; -- se salveaza ca text obisnuit.
-- Connection / PreparedStatement / ResultSet sunt in try-with-resources.
-- delete foloseste DELETE ... RETURNING (o singura interogare, atomic) si intoarce entitatea stearsa.
-- Prieteniile se salveaza cu ON CONFLICT DO NOTHING; executeUpdate()==0 inseamna "exista deja".
+Interogari
+Folosesc doar PreparedStatement cu ?, fara concatenare, deci numele
+'); DROP TABLE users; -- se salveaza ca text obisnuit. Conexiunea, PreparedStatement-ul
+si ResultSet-ul sunt in try-with-resources.
 
-4. VALIDARI MUTATE
-Caracterul ';' nu mai e interzis in UtilizatorValidator: era o restrictie a formatului de fisier.
-Acum e verificat doar la scrierea in fisier (FormateFisier). Regula "doar litere" din Main a fost
-scoasa, ca sa se poata salva orice text in baza de date.
+Erori
+SQLException o transform in RepositoryException (clasa DbErrors), cu mesaje diferite pentru
+server oprit, utilizator inexistent si regula incalcata. In consola se afiseaza doar mesajul.
 
-5. EXCEPTII
-SQLException se impacheteaza in RepositoryException (clasa DbErrors, dupa SQLState): server oprit,
-autentificare esuata, baza inexistenta, tabele lipsa, FK, unic, CHECK. UI afiseaza doar mesajul,
-fara stack trace si fara catch (Exception).
+Validari schimbate
+Am scos regula "doar litere" din Main si interzicerea lui ';' din UtilizatorValidator
+(era doar pentru fisier, acum se verifica la scrierea in fisier). In Main am adaugat
+regula ca numele sa nu contina cifre.
+
+Laborator 6 - Paginare
+Lista utilizatorilor (optiunea 1) si lista prietenilor unui utilizator (optiunea 9) se
+afiseaza pe pagini, doar cu repository.type = DATABASE. Marimea paginii este page.size din
+config.properties (implicit 5). Navigarea se face cu n (urmatoarea), p (anterioara) si 0
+(inapoi), iar sub lista apare "Pagina x din y". Paginile se taie in SQL cu ORDER BY id
+LIMIT ? OFFSET ?, iar totalul vine dintr-un count(*) pe aceeasi conexiune. Prietenii unui
+utilizator se iau cu un singur SELECT cu JOIN pe users si id1 = ? OR id2 = ?. Service arunca
+IllegalArgumentException pentru pageNumber < 0 sau pageSize <= 0, iar o pagina dupa ultima
+este goala. La FILE si MEMORY optiunea 1 afiseaza toata lista, iar optiunea 9 spune ca
+paginarea nu e suportata.

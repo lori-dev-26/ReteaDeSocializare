@@ -1,8 +1,10 @@
 package repository.db;
 
 import domain.Utilizator;
-import repository.Repository;
+import repository.PagingRepository;
 import repository.RepositoryException;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.Validator;
 
 import java.sql.Connection;
@@ -14,7 +16,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
-public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
+public class UtilizatorDbRepository implements PagingRepository<Long, Utilizator> {
     private static final String COLUMNS = "id, first_name, last_name";
 
     private final Validator<Utilizator> validator;
@@ -40,7 +42,7 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
     @Override
     public Utilizator findOne(Long id) {
         if (id == null) {
-            throw new IllegalArgumentException("id must be not null");
+            throw new IllegalArgumentException("id ul nu poate fi gol");
         }
         String sql = "SELECT " + COLUMNS + " FROM users WHERE id = ?";
         try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
@@ -70,9 +72,35 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
     }
 
     @Override
+    public Page<Utilizator> findAllOnPage(Pageable pageable) {
+        String countSql = "SELECT count(*) FROM users";
+        String pageSql = "SELECT " + COLUMNS + " FROM users ORDER BY id LIMIT ? OFFSET ?";
+        try (Connection c = connect()) {
+            long total;
+            try (PreparedStatement ps = c.prepareStatement(countSql); ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                total = rs.getLong(1);
+            }
+            List<Utilizator> users = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement(pageSql)) {
+                ps.setInt(1, pageable.pageSize());
+                ps.setLong(2, pageable.offset());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        users.add(map(rs));
+                    }
+                }
+            }
+            return new Page<>(users, total);
+        } catch (SQLException e) {
+            throw DbErrors.translate(e);
+        }
+    }
+
+    @Override
     public Utilizator save(Utilizator entity) {
         if (entity == null) {
-            throw new IllegalArgumentException("entity must be not null");
+            throw new IllegalArgumentException("entitatea nu poate fi goala");
         }
         validator.validate(entity);
         String sql = "INSERT INTO users(first_name, last_name) VALUES (?, ?)";
@@ -95,7 +123,7 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
     @Override
     public Utilizator delete(Long id) {
         if (id == null) {
-            throw new IllegalArgumentException("id must be not null");
+            throw new IllegalArgumentException("id nu poate sa fie goala");
         }
         String sql = "DELETE FROM users WHERE id = ? RETURNING " + COLUMNS;
         try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(sql)) {
@@ -111,7 +139,7 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
     @Override
     public Utilizator update(Utilizator entity) {
         if (entity == null || entity.getId() == null) {
-            throw new IllegalArgumentException("entity and its id must be not null");
+            throw new IllegalArgumentException("enititatea si idul ei nu pot fi goale");
         }
         validator.validate(entity);
         String sql = "UPDATE users SET first_name = ?, last_name = ? WHERE id = ?";
@@ -125,3 +153,5 @@ public class UtilizatorDbRepository implements Repository<Long, Utilizator> {
         }
     }
 }
+
+

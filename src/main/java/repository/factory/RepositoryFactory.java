@@ -49,7 +49,6 @@ public class RepositoryFactory {
                         readProperty("db.url"), readProperty("db.user"), readProperty("db.password")));
     }
 
-    // MEMORY si FILE nu au baza de date care sa genereze id-ul, deci se foloseste max(id) + 1
     private static Long urmatorulIdUtilizator(Collection<Utilizator> existenti) {
         return Colectii.stream(existenti).mapToLong(Entity::getId).max().orElse(0) + 1;
     }
